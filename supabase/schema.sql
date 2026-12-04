@@ -6,6 +6,8 @@ create table if not exists public.pegel_state (
   updated_at timestamptz not null default now()
 );
 alter table public.pegel_state enable row level security;
+-- Neue Supabase-Projekte vergeben keine Tabellenrechte mehr automatisch
+grant select, insert, update on public.pegel_state to authenticated;
 -- Jeder sieht und ändert nur seinen eigenen Stand
 create policy "eigener Stand lesen"   on public.pegel_state for select using (auth.uid() = user_id);
 create policy "eigenen Stand anlegen" on public.pegel_state for insert with check (auth.uid() = user_id);
