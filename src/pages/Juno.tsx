@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import Robot, { Mood, Typewriter } from '../components/Robot';
 import { useStore, set, get, Mode, Rec } from '../lib/store';
-import { index, Index, scan, LEVEL_TXT, execute, Signal } from '../lib/juno';
+import { index, Index, scan, LEVEL_TXT, execute, Signal, HOLDS, fmtHold } from '../lib/juno';
 import { MARKETS, GROUPS, BY_ID } from '../lib/markets';
 import { fmtPx } from '../components/Chart';
 import { useLive, toast, ago, pc, go, Disclaimer, dt } from '../ui';
@@ -101,9 +101,11 @@ export default function Juno({ openChat }: { openChat: () => void }) {
           <input type="range" min={1} max={10} value={j.maxDayLoss} onChange={e => upd(x => { x.maxDayLoss = +e.target.value; })} />
           <label className="f">Höchster Hebel: <b>{j.maxLev}x</b></label>
           <input type="range" min={1} max={20} value={j.maxLev} onChange={e => upd(x => { x.maxLev = +e.target.value; })} />
-          <label className="f">Zeiteinheiten</label>
-          <div className="row" style={{ gap: 12 }}>{['15m', '1h', '4h', '1d'].map(tf => <label key={tf} className="check"><input type="checkbox" checked={j.tfs.includes(tf)} onChange={e => upd(x => { x.tfs = e.target.checked ? [...x.tfs, tf] : x.tfs.filter(y => y !== tf); })} />{tf}</label>)}</div>
-          <p className="small muted" style={{ marginTop: 4 }}>15m nur bei Kryptos.</p>
+          <label className="f">Wie lange soll Juno Trades halten?</label>
+          <div className="holds">{HOLDS.map(h => { const on = j.tfs.includes(h.tf); return <button type="button" key={h.tf} className={'hold' + (on ? ' on' : '')} aria-pressed={on}
+            onClick={() => upd(x => { x.tfs = on ? (x.tfs.length > 1 ? x.tfs.filter(y => y !== h.tf) : x.tfs) : [...x.tfs, h.tf]; })}>
+            <b>{h.name}</b><span>bis {fmtHold(h.sec)}</span><small>{h.tf}-Charts{h.hint ? ' · ' + h.hint : ''}</small></button>; })}</div>
+          <p className="small muted" style={{ marginTop: 6 }}>Du kannst mehrere wählen. Juno schließt einen Trade spätestens nach dieser Zeit, oft früher durch Stop, Ziel oder Trailing-Stop. Im Test über 9 Halbjahre kam fast der ganze Gewinn aus „Lang“; „Sehr kurz“ und „Kurz“ brachten unterm Strich kaum etwas.</p>
           <label className="check" style={{ marginTop: 10 }}><input type="checkbox" checked={j.news} onChange={e => upd(x => { x.news = e.target.checked; })} />Nachrichten als Filter nutzen (kein Trade gegen eine klar negative/positive Nachrichtenlage, Pause bei wichtigen Wirtschaftsdaten)</label>
         </div>
         <MarketPick />
@@ -158,7 +160,7 @@ function Recs({ recs }: { recs: Rec[] }) {
           <span className="small muted">{BY_ID[r.mkt]?.name} · {ago(r.t)}</span></div>
         <span className={'chip ' + (r.status === 'neu' ? 'juno' : r.status === 'ausgeführt' || r.status === 'übernommen' ? 'dark' : '')}>{r.status}</span>
       </div>
-      <div className="small num" style={{ marginTop: 6 }}>Einstieg {fmtPx(r.entry)} · Stop <span className="down">{fmtPx(r.sl)}</span> · Ziel 1 <span className="up">{fmtPx(r.tp1)}</span> · erwartet {r.q >= 0 ? '+' : ''}{r.q.toFixed(2)} R</div>
+      <div className="small num" style={{ marginTop: 6 }}>Einstieg {fmtPx(r.entry)} · Stop <span className="down">{fmtPx(r.sl)}</span> · Ziel 1 <span className="up">{fmtPx(r.tp1)}</span> · erwartet {r.q >= 0 ? '+' : ''}{r.q.toFixed(2)} R · hält bis {fmtHold(r.hold)}</div>
       <ul>{r.reasons.slice(0, 4).map((x, i) => <li key={i}>{x}</li>)}{r.news && <li>{r.news}</li>}</ul>
       {r.status === 'neu' && <div className="row" style={{ marginTop: 8 }}>
         <button className="btn sm dark" onClick={() => take(r)}>Übernehmen</button>

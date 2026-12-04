@@ -4,7 +4,7 @@ import { BY_ID, CHART_TFS, TF_SEC, MAX_LEV, CLS_NAME } from '../lib/markets';
 import { recent, candles as loadRange, Candle, stats } from '../lib/data';
 import { useStore, set, get, Side, TpLevel } from '../lib/store';
 import { placeOrder, equity, FEE, liqPrice, closePosition, cancelOrder, upnl } from '../lib/paper';
-import { analyze, Signal, sizeFor } from '../lib/juno';
+import { analyze, Signal, sizeFor, fmtHold } from '../lib/juno';
 import { IND } from '../lib/indicators';
 import { usePrice, go, toast, usd, sgnUsd, cls, Disclaimer, Ava } from '../ui';
 import Robot from '../components/Robot';
@@ -130,6 +130,7 @@ function SignalCard({ s, onUse, onClose }: { s: Signal; onUse: (s: Signal) => vo
           <div className="kpi"><span>Stop-Loss (1,5 ATR)</span><b className="down">{fmtPx(s.sl)}</b></div>
           <div className="kpi"><span>Teilgewinn 50 % (+1 R)</span><b className="up">{fmtPx(s.tp1)}</b></div>
           <div className="kpi"><span>Danach</span><b style={{ fontSize: 14 }}>Stop auf Einstand + Trailing</b></div>
+          <div className="kpi"><span>Geplante Haltedauer</span><b style={{ fontSize: 14 }}>höchstens {fmtHold(s.hold)}</b></div>
         </div>
         <button className="btn dark" onClick={() => onUse(s)}>Plan in die Order übernehmen</button>
       </>}

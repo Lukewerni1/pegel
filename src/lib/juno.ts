@@ -7,6 +7,15 @@ import { placeOrder, equity } from './paper';
 import * as news from './news';
 import * as gdn from './gdnews';
 import { describeNews, NO_NEWS, NF, newsVec, topicOf, groupOf } from '../ai/news.js';
+/** Haltedauer in Worten (z. B. „2 Tage“) */
+export function fmtHold(sec: number) { const h = sec / 3600; return h < 36 ? `${Math.round(h)} Std.` : h < 24 * 13 ? `${Math.round(h / 24)} Tage` : `${Math.round(h / 24 / 7)} Wochen`; }
+/** Haltedauer-Stufen = Zeiteinheiten, auf denen Juno trainiert ist (Haltedauer = maximale Kerzenzahl x Kerzenlänge) */
+export const HOLDS = [
+  { tf: '15m', name: 'Sehr kurz', sec: 64 * 900, hint: 'nur Krypto' },
+  { tf: '1h', name: 'Kurz', sec: 48 * 3600, hint: '' },
+  { tf: '4h', name: 'Mittel', sec: 30 * 14400, hint: '' },
+  { tf: '1d', name: 'Lang', sec: 20 * 86400, hint: 'im Test am stärksten' },
+];
 
 const BASE = (import.meta as any).env?.BASE_URL || './';
 export interface SnapInfo { id: string; cutoff: number; trainEnd: number; rows: number; final: boolean; test: any; size: number; }
