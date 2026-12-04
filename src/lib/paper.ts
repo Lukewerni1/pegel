@@ -1,6 +1,6 @@
 // Paper-Trading-Engine: Orders, Positionen, Stop-Loss, Take-Profit (auch gestaffelt), Break-even, Trailing-Stop, Zeitlimit, Liquidation.
 import { get, set, uid, addLog, Position, Order, Side, State, TpLevel } from './store';
-import { BY_ID } from './markets';
+import { BY_ID, MAX_LEV } from './markets';
 import { watch, last, candles } from './data';
 
 export const FEE = (mkt: string) => BY_ID[mkt]?.cls === 'fx' ? 0.0001 : 0.0005;   // je Seite
@@ -20,10 +20,29 @@ export interface OpenArgs {
   sl?: number; tps?: TpLevel[]; be?: Position['be']; trail?: Position['trail']; by?: 'du' | 'juno'; note?: string; exp?: number;
 }
 /** Order aufgeben. Marktorder wird sofort zum aktuellen Preis ausgeführt. Liefert Fehlermeldung oder null. */
+const fin = (x: any) => typeof x === 'number' && isFinite(x);
+/** Prüft Stop, Ziele und Trailing auf sinnvolle Werte (verhindert z. B. negative Teilgewinne, die Spielgeld erzeugen würden). */
+export function checkRisk(r: { sl?: number; tps?: TpLevel[]; trail?: Position['trail']; be?: Position['be'] }): string | null {
+  if (r.sl !== undefined && r.sl !== null && !(fin(r.sl) && r.sl > 0)) return 'Ungültiger Stop-Loss.';
+  const tps = r.tps || [];
+  if (tps.length > 3) return 'Höchstens 3 Take-Profit-Ziele.';
+  for (const t of tps) if (!(fin(t.px) && t.px > 0 && fin(t.pct) && t.pct > 0 && t.pct <= 100)) return 'Ungültiges Take-Profit-Ziel (Preis > 0, Anteil 1–100 %).';
+  if (tps.filter(t => !t.done).reduce((a, t) => a + t.pct, 0) > 100.0001) return 'Die Take-Profit-Anteile ergeben zusammen mehr als 100 %.';
+  if (r.trail && !(fin(r.trail.dist) && r.trail.dist > 0 && (r.trail.after === undefined || (fin(r.trail.after) && r.trail.after > 0)))) return 'Ungültiger Trailing-Stop.';
+  if (r.be && !(fin(r.be.trigger) && r.be.trigger > 0)) return 'Ungültiger Break-even-Auslöser.';
+  return null;
+}
 export function placeOrder(a: OpenArgs, mktPrice?: number): string | null {
   const s = get(), px = a.type && a.type !== 'market' ? a.px! : (mktPrice ?? last[a.mkt]?.p);
-  if (!(px > 0)) return 'Kein aktueller Preis – bitte kurz warten.';
-  if (!(a.qty > 0)) return 'Menge muss größer als 0 sein.';
+  const m = BY_ID[a.mkt]; if (!m) return 'Unbekannter Markt.';
+  if (a.side !== 1 && a.side !== -1) return 'Ungültige Richtung.';
+  if (a.type && !['market', 'limit', 'stop'].includes(a.type)) return 'Ungültige Orderart.';
+  if (!(fin(px) && px > 0)) return 'Kein aktueller Preis – bitte kurz warten.';
+  if (!(fin(a.qty) && a.qty > 0)) return 'Menge muss größer als 0 sein.';
+  if (!(fin(a.lev) && a.lev >= 1 && a.lev <= MAX_LEV[m.cls])) return `Hebel muss zwischen 1x und ${MAX_LEV[m.cls]}x liegen.`;
+  const live = last[a.mkt]?.p;
+  if (a.type && a.type !== 'market' && live && (px > live * 3 || px < live / 3)) return 'Der Order-Preis ist zu weit vom aktuellen Kurs entfernt.';
+  const bad = checkRisk(a); if (bad) return bad;
   const margin = a.qty * px / a.lev, fee = a.qty * px * FEE(a.mkt);
   if (margin + fee > s.cash + 1e-9) return `Nicht genug freies Guthaben (benötigt ${margin.toFixed(2)} $ Marge).`;
   if (a.sl && (a.side > 0 ? a.sl >= px : a.sl <= px)) return 'Der Stop-Loss liegt auf der falschen Seite des Einstiegs.';
@@ -49,6 +68,7 @@ export function cancelOrder(id: string) {
 }
 /** Position (teilweise) schließen. frac 0..1 */
 function closeIn(st: State, p: Position, px: number, frac: number, why: string, t = Date.now() / 1000) {
+  frac = Math.max(0, Math.min(1, frac)); if (!frac) return;
   const q = Math.min(p.qty, p.qty * frac), pnl = p.side * (px - p.entry) * q, fee = q * px * FEE(p.mkt), mfree = p.margin * (q / p.qty);
   st.cash += mfree + pnl - fee; p.margin -= mfree; p.qty -= q; p.realized += pnl - fee; p.fees += fee;
   const done = p.qty <= p.qty0 * 1e-6;
@@ -58,11 +78,17 @@ function closeIn(st: State, p: Position, px: number, frac: number, why: string, 
   addLog(st, `${p.mkt} ${fmtSide(p.side)}: ${why} @ ${+px.toPrecision(6)} (${pnl - fee >= 0 ? '+' : ''}${(pnl - fee).toFixed(2)} $)`);
 }
 export function closePosition(id: string, frac = 1, why = 'Manuell geschlossen') {
+  if (!(frac > 0)) return; frac = Math.min(1, frac);
   const s = get(), p = s.positions.find(x => x.id === id); if (!p) return;
   const px = last[p.mkt]?.p; if (!px) return;
   set(st => { const q = st.positions.find(x => x.id === id); if (q) closeIn(st, q, px, frac, why); });
 }
-export function modifyPosition(id: string, ch: Partial<Position>) { set(st => { const p = st.positions.find(x => x.id === id); if (p) Object.assign(p, ch); }); }
+/** Nur Stop, Ziele, Break-even und Trailing dürfen nachträglich geändert werden – Menge, Einstieg, Marge usw. nie. */
+export function modifyPosition(id: string, ch: Pick<Partial<Position>, 'sl' | 'tps' | 'trail' | 'be'>): string | null {
+  const bad = checkRisk(ch); if (bad) return bad;
+  set(st => { const p = st.positions.find(x => x.id === id); if (!p) return; if ('sl' in ch) p.sl = ch.sl; if ('tps' in ch) p.tps = (ch.tps || []).map(t => ({ px: t.px, pct: t.pct, done: !!t.done })); if ('trail' in ch) p.trail = ch.trail ? { ...ch.trail } : undefined; if ('be' in ch) p.be = ch.be ? { ...ch.be } : undefined; });
+  return null;
+}
 
 /** Einen Preisschritt verarbeiten. hi/lo = Spanne seit dem letzten Schritt (bei Kerzen), t = Zeit. Gibt true zurück wenn sich etwas geändert hat. */
 function step(st: State, mkt: string, px: number, hi = px, lo = px, op = px, t = Date.now() / 1000): boolean {

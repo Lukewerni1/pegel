@@ -75,7 +75,8 @@ function EditPos({ p, onClose }: { p: Position; onClose: () => void }) {
     const s = sl ? +sl.replace(',', '.') : undefined;
     if (s !== undefined && !(s > 0)) return toast('Ungültiger Stop-Preis');
     if (!BY_ID[p.mkt]) return;
-    modifyPosition(p.id, { sl: s, tps: [...p.tps.filter(t => t.done), ...tps.filter(t => t.px > 0)], trail: trail > 0 ? { ...(p.trail || {}), dist: p.entry * trail / 100 } : undefined });
+    const err = modifyPosition(p.id, { sl: s, tps: [...p.tps.filter(t => t.done), ...tps.filter(t => t.px > 0)], trail: trail > 0 ? { ...(p.trail || {}), dist: p.entry * trail / 100 } : undefined });
+    if (err) return toast(err);
     toast('Position angepasst'); onClose();
   };
   return (

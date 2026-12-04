@@ -22,3 +22,5 @@ begin
 end $$;
 drop trigger if exists pegel_keep_plan on public.pegel_state;
 create trigger pegel_keep_plan before insert or update on public.pegel_state for each row execute function public.pegel_keep_plan();
+
+-- Danach zusätzlich supabase/hardening.sql ausführen (strengere Rechte, Größenlimit, Server-Zeitstempel).

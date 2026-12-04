@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { latest, cached, News } from '../lib/news';
 import { BY_ID } from '../lib/markets';
 import { useNewsV, ago, Disclaimer } from '../ui';
+/** Nur echte https-Links (kein javascript: o. Ä. aus fremden Feeds) */
+export const safeUrl = (u: string) => { try { const x = new URL(u); return x.protocol === 'https:' ? x.href : undefined; } catch { return undefined; } };
 
 export default function NewsPage() {
   useNewsV();
@@ -29,7 +31,7 @@ function Item({ n }: { n: News }) {
   const tone = n.s > 0.15 ? ['up', 'positiv'] : n.s < -0.15 ? ['down', 'negativ'] : ['', 'neutral'];
   return (
     <div style={{ borderBottom: '1px solid var(--line)', padding: '10px 0' }}>
-      <a href={n.url} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none', fontWeight: 550 }}>{n.title}</a>
+      <a href={safeUrl(n.url)} target="_blank" rel="noopener noreferrer nofollow" style={{ textDecoration: 'none', fontWeight: 550 }}>{n.title}</a>
       <div className="row small muted" style={{ gap: 6, marginTop: 4 }}>
         <span>{n.src}</span><span>· {ago(n.t)}</span>
         <span className={'chip ' + tone[0]}>{tone[1]}</span>

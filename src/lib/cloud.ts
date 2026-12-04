@@ -40,7 +40,8 @@ export async function signOut() { await sb?.auth.signOut(); auth.user = null; pi
 function de(m: string) {
   if (/invalid login/i.test(m)) return 'E-Mail oder Passwort falsch.';
   if (/already registered/i.test(m)) return 'Diese E-Mail ist schon registriert.';
-  if (/password should be/i.test(m)) return 'Das Passwort muss mindestens 6 Zeichen haben.';
+  if (/password should be|weak password|pwned|leaked/i.test(m)) return 'Das Passwort ist zu schwach oder taucht in bekannten Datenlecks auf. Bitte wähle ein anderes.';
+  if (/rate limit|too many/i.test(m)) return 'Zu viele Versuche. Bitte warte ein paar Minuten.';
   if (/email not confirmed/i.test(m)) return 'Bitte bestätige zuerst deine E-Mail (Link im Postfach).';
   return m;
 }

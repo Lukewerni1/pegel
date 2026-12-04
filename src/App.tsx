@@ -75,7 +75,7 @@ function ChatDrawer({ onClose }: { onClose: () => void }) {
         <div ref={end} />
       </div>
       <div className="sugg">{SUGG.map(s => <button key={s} onClick={() => send(s)}>{s}</button>)}</div>
-      <form className="chatin" onSubmit={e => { e.preventDefault(); send(q); }}><input type="text" placeholder="Frag Juno …" value={q} onChange={e => setQ(e.target.value)} autoFocus /><button className="btn dark" disabled={busy || !q.trim()} aria-label="Senden">↑</button></form>
+      <form className="chatin" onSubmit={e => { e.preventDefault(); send(q); }}><input type="text" placeholder="Frag Juno …" maxLength={500} value={q} onChange={e => setQ(e.target.value)} autoFocus /><button className="btn dark" disabled={busy || !q.trim()} aria-label="Senden">↑</button></form>
     </div>
   );
 }
