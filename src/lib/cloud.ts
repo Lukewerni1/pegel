@@ -103,9 +103,10 @@ export function restoreBackup() {
 let pushT: any = 0;
 /** Lokale Änderung speichern: vorher prüfen, ob ein anderes Gerät inzwischen gespeichert hat */
 async function push() { if (!sb || !auth.user) return; pending = true; await pull(); }
-// Beim Zurückkehren in die App und jede Minute nachsehen, ob ein anderes Gerät etwas geändert hat
+// Beim Zurückkehren in die App und alle 15 Sekunden nachsehen, ob ein anderes Gerät etwas geändert hat
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && auth.user) pull(); });
-  setInterval(() => { if (auth.user && document.visibilityState === 'visible') pull(); }, 60000);
+  addEventListener('focus', () => { if (auth.user) pull(); }); addEventListener('online', () => { if (auth.user) pull(); });
+  setInterval(() => { if (auth.user && document.visibilityState === 'visible') pull(); }, 15000);   // kurze Abfrage nur des Zeitstempels – die Daten werden nur bei Änderung geladen
 }
 onSave.add(() => { if (!auth.user) return; pending = true; clearTimeout(pushT); pushT = setTimeout(push, 2500); });

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAuth, toast, Disclaimer, ago } from '../ui';
-import { signIn, signUp, signOut, resetPw, backupInfo, restoreBackup, pull } from '../lib/cloud';
+import { signIn, signUp, signOut, resetPw, backupInfo, restoreBackup } from '../lib/cloud';
 import { get } from '../lib/store';
 
 /** Mindestens 10 Zeichen, nicht nur eine Zeichenart, keine offensichtlichen Passwörter */
@@ -42,7 +42,7 @@ export default function Account() {
         <div className="box">
           <div className="row between"><div><b>{a.user.email}</b><div className="small muted">Plan: {a.plan === 'gratis' ? 'Gratis (Beta)' : a.plan}</div></div><button className="btn" onClick={() => signOut()}>Abmelden</button></div>
           <div className="hr" />
-          <p className="small muted">{a.syncing ? 'Gleiche ab …' : a.lastSync ? `In der Cloud gespeichert (${ago(a.lastSync / 1000)})` : ''}{a.err ? ' · Fehler: ' + a.err : ''} <button className="btn" disabled={a.syncing} onClick={() => pull()}>Jetzt abgleichen</button></p>
+          <p className="small muted">{a.syncing ? 'Gleiche ab …' : a.lastSync ? `In der Cloud gespeichert (${ago(a.lastSync / 1000)})` : ''}{a.err ? ' · Fehler: ' + a.err : ''}</p>
           {(() => { const b = backupInfo(); return b && (b.pos || b.hist) ? <p className="small muted">Auf diesem Gerät liegt ein älterer Stand ({b.pos} Positionen, {b.hist} abgeschlossene Trades, gesichert {ago(b.at / 1000)}). <button className="btn" onClick={() => { if (confirm('Diesen älteren Stand wiederherstellen? Der aktuelle Stand wird dafür gesichert.')) restoreBackup(); }}>Wiederherstellen</button></p> : null; })()}
         </div>
       ) : (
