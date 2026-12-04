@@ -36,7 +36,7 @@ export async function resetPw(email: string) {
   if (!sb) throw new Error('Konten sind noch nicht eingerichtet.');
   const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.href.split('#')[0] }); if (error) throw new Error(de(error.message));
 }
-export async function signOut() { await sb?.auth.signOut(); auth.user = null; ping(); }
+export async function signOut() { await sb?.auth.signOut(); auth.user = null; localStorage.removeItem(SK); ping(); }
 function de(m: string) {
   if (/invalid login/i.test(m)) return 'E-Mail oder Passwort falsch.';
   if (/already registered/i.test(m)) return 'Diese E-Mail ist schon registriert.';
@@ -45,21 +45,64 @@ function de(m: string) {
   if (/email not confirmed/i.test(m)) return 'Bitte bestätige zuerst deine E-Mail (Link im Postfach).';
   return m;
 }
-/** Stand aus der Cloud holen: der neuere gewinnt */
-async function pull() {
+// Abgleich: Jedes Gerät merkt sich, welchen Cloud-Stand (updated_at) es zuletzt gesehen hat.
+// Neues Gerät / Gastmodus: der Cloud-Stand gewinnt (außer die Cloud ist leer und hier wurde schon gehandelt).
+// Bekanntes Gerät: hat ein anderes Gerät inzwischen gespeichert, wird der Cloud-Stand übernommen, bevor hier etwas überschrieben wird.
+const SK = 'pegel_sync_v1', BK = 'pegel_backup_v1';
+type Sync = { uid: string; ver: string };
+const getSync = (): Sync | null => { try { return JSON.parse(localStorage.getItem(SK) || 'null'); } catch { return null; } };
+const setSync = (ver: string) => { if (auth.user) localStorage.setItem(SK, JSON.stringify({ uid: auth.user.id, ver })); };
+const activity = (s: any) => !!s && ((s.positions?.length || 0) + (s.orders?.length || 0) + (s.history?.length || 0) > 0 || Math.abs((s.cash ?? 0) - (s.start ?? 0)) > 1e-6);
+const backup = (s: State) => { try { localStorage.setItem(BK, JSON.stringify({ at: Date.now(), s })); } catch { /* voll */ } };
+let pending = false, busy: Promise<void> | null = null;
+async function remote(full: boolean) {
+  return sb!.from('pegel_state').select(full ? 'data, updated_at, plan' : 'updated_at, plan').eq('user_id', auth.user!.id).maybeSingle();
+}
+/** Stand aus der Cloud holen und sicher zusammenführen */
+function pull() { return busy ??= doPull().finally(() => { busy = null; }); }
+async function doPull() {
   if (!sb || !auth.user) return;
   auth.syncing = true; ping();
-  const { data, error } = await sb.from('pegel_state').select('data, updated_at, plan').eq('user_id', auth.user.id).maybeSingle();
-  if (error) auth.err = error.message;
-  else if (data?.data && (data.data as State).updated > get().updated) replace(data.data as State);
-  else await push(get());
-  if (data?.plan) auth.plan = data.plan;
-  auth.syncing = false; auth.lastSync = Date.now(); ping();
+  try {
+    const head = await remote(false);
+    if (head.error) { auth.err = head.error.message; return; }
+    const row: any = head.data, sync = getSync(), mine = sync?.uid === auth.user.id;
+    if (row?.plan) auth.plan = row.plan;
+    if (!row) { await write(get()); return; }                              // erstes Speichern dieses Kontos
+    if (mine && row.updated_at === sync!.ver) { if (pending) await write(get()); return; }   // nichts Neues in der Cloud
+    const full = await remote(true);
+    if (full.error) { auth.err = full.error.message; return; }
+    const cloud = (full.data as any)?.data as State | undefined, local = get();
+    let takeCloud: boolean;
+    if (!cloud) takeCloud = false;
+    else if (mine) takeCloud = !pending || cloud.updated >= local.updated;              // anderes Gerät hat gespeichert
+    else if (!activity(local)) takeCloud = true;                                         // neues Gerät: Cloud übernehmen
+    else if (!activity(cloud)) takeCloud = false;                                        // leere Cloud, hier wurde schon gehandelt
+    else takeCloud = cloud.updated >= local.updated;                                     // beide benutzt: der neuere, der andere wird gesichert
+    if (takeCloud) { if (activity(local) && !mine) backup(local); replace(cloud!); pending = false; setSync((full.data as any).updated_at); }
+    else { if (cloud && activity(cloud)) backup(cloud); await write(local); }
+  } finally { auth.syncing = false; auth.lastSync = Date.now(); ping(); }
+}
+async function write(s: State) {
+  const { data, error } = await sb!.from('pegel_state').upsert({ user_id: auth.user!.id, data: s, updated_at: new Date().toISOString() }).select('updated_at').single();
+  auth.err = error ? error.message : ''; auth.lastSync = Date.now();
+  if (!error) { pending = false; setSync((data as any).updated_at); }
+  ping();
+}
+/** Vor dem letzten Abgleich verdrängter Stand (falls vorhanden) */
+export function backupInfo(): { at: number; pos: number; hist: number } | null {
+  try { const b = JSON.parse(localStorage.getItem(BK) || 'null'); return b?.s ? { at: b.at, pos: b.s.positions?.length || 0, hist: b.s.history?.length || 0 } : null; } catch { return null; }
+}
+export function restoreBackup() {
+  const b = JSON.parse(localStorage.getItem(BK) || 'null'); if (!b?.s) return;
+  backup(get()); replace({ ...b.s, updated: Date.now() }); pending = true; if (auth.user) write(get());
 }
 let pushT: any = 0;
-async function push(s: State) {
-  if (!sb || !auth.user) return;
-  const { error } = await sb.from('pegel_state').upsert({ user_id: auth.user.id, data: s, updated_at: new Date().toISOString() });
-  auth.err = error ? error.message : ''; auth.lastSync = Date.now(); ping();
+/** Lokale Änderung speichern: vorher prüfen, ob ein anderes Gerät inzwischen gespeichert hat */
+async function push() { if (!sb || !auth.user) return; pending = true; await pull(); }
+// Beim Zurückkehren in die App und jede Minute nachsehen, ob ein anderes Gerät etwas geändert hat
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && auth.user) pull(); });
+  setInterval(() => { if (auth.user && document.visibilityState === 'visible') pull(); }, 60000);
 }
-onSave.add(s => { if (!auth.user) return; clearTimeout(pushT); pushT = setTimeout(() => push(s), 2500); });
+onSave.add(() => { if (!auth.user) return; pending = true; clearTimeout(pushT); pushT = setTimeout(push, 2500); });
