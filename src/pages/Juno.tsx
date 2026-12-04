@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import Robot, { Mood } from '../components/Robot';
+import Robot, { Mood, Typewriter } from '../components/Robot';
 import { useStore, set, get, Mode, Rec } from '../lib/store';
 import { index, Index, scan, LEVEL_TXT, execute, Signal } from '../lib/juno';
 import { MARKETS, GROUPS, BY_ID } from '../lib/markets';
@@ -24,30 +24,61 @@ export function useJunoMood(): [Mood, string] {
   return ['idle', j.mode === 'berater' ? 'Ich beobachte die Märkte und melde mich, wenn ich eine gute Gelegenheit sehe.' : 'Ich beobachte die Märkte und handle, wenn meine Signale stark genug sind.'];
 }
 
+// Wenn nichts Besonderes passiert, erzählt Juno ab und zu etwas (Lage im Depot, Tipps) – statt immer denselben Satz.
+const TIPS = [
+  'Tipp: Ein Stop-Loss ist kein Zeichen von Schwäche, sondern der Grund, warum man morgen noch handeln kann.',
+  'Ich riskiere pro Trade nur einen kleinen Teil des Kontos. Viele kleine Verluste sind normal – wichtig ist, dass die Gewinne größer sind.',
+  'Wusstest du? Ich nehme bei Ziel 1 die Hälfte mit und lasse den Rest mit einem Trailing-Stop laufen.',
+  'Bei wichtigen Wirtschaftsdaten (Zinsen, Inflation) mache ich kurz Pause – da springen die Kurse oft wild.',
+  'Ich wurde nur mit Kursen aus der Vergangenheit trainiert und auf Zeiträumen getestet, die ich nie gesehen habe. Ehrlich ist mir wichtig.',
+  'Frag mich ruhig Dinge wie „Analysiere Gold“ oder „Was ist ein Hebel?“.',
+  'Gegen eine klar schlechte Nachrichtenlage handle ich nicht – auch wenn der Chart gut aussieht.',
+  'Kein Signal ist auch ein Signal: Ich warte lieber, als einen mittelmäßigen Trade zu machen.',
+];
+function useThought(mood: Mood, say: string) {
+  const s = useStore(x => x);
+  const [k, setK] = useState(0);
+  useEffect(() => { setK(0); if (mood !== 'idle') return; const t = setInterval(() => setK(x => x + 1), 11000); return () => clearInterval(t); }, [mood, say]);
+  if (mood !== 'idle' || k === 0) return say;
+  const mine = s.positions.filter(p => p.by === 'juno'), eq = equity(s);
+  const facts = [
+    mine.length ? `Ich halte gerade ${mine.length} Position${mine.length > 1 ? 'en' : ''}: ${mine.map(p => (p.side > 0 ? 'Long ' : 'Short ') + p.mkt).join(', ')}. Die Stops passen darauf auf.` : '',
+    s.positions.length && !mine.length ? `Du hast ${s.positions.length} offene Position${s.positions.length > 1 ? 'en' : ''}. Soll ich sie mir ansehen? Frag mich im Chat.` : '',
+    `Dein Konto steht bei ${eq.toLocaleString('de-DE', { maximumFractionDigits: 0 })} $ – ${eq >= s.start ? 'im Plus' : 'im Minus'} seit dem Start.`,
+    `Ich beobachte ${s.juno.markets.length} Märkte auf ${s.juno.tfs.join(', ')}.`,
+  ].filter(Boolean);
+  const all = [...facts, ...TIPS];
+  return all[(k - 1) % all.length];
+}
+
 export default function Juno({ openChat }: { openChat: () => void }) {
   const j = useStore(s => s.juno), recs = useStore(s => s.recs), log = useStore(s => s.log), live = useLive();
   const [mood, say] = useJunoMood();
+  const line = useThought(mood, say);
   const [ix, setIx] = useState<Index | null>(null), [tab, setTab] = useState('empf');
   useEffect(() => { index().then(setIx).catch(() => {}); }, []);
   const upd = (f: (x: typeof j) => void) => set(s => { f(s.juno); });
   const open = recs.filter(r => r.status === 'neu');
   return (
     <div>
-      <div className="juno-hero">
-        <Robot mood={mood} size={84} />
-        <div className="grow">
-          <h1>Juno</h1>
-          <div className="say">{say}</div>
-          <div className="row small muted" style={{ marginTop: 6 }}>
-            <span>{j.on ? 'aktiv' : 'pausiert'} · {MODES.find(x => x.id === j.mode)!.name} · Stufe {j.level}</span>
-            <span>{live.lastRun ? 'zuletzt geprüft ' + ago(live.lastRun / 1000) : ''}</span>
+      <div className="juno-stage">
+        <div className="juno-hero">
+          <Robot mood={mood} size={128} shadow />
+          <div className="grow">
+            <div className="row" style={{ gap: 8, marginBottom: 8 }}><h1 style={{ margin: 0 }}>Juno</h1>
+              <span className="chip" style={{ background: '#fff' }}><span className={'status-dot' + (j.on ? '' : ' off')} />{j.on ? 'wach' : 'pausiert'}</span></div>
+            <div className="say anim" key={line}><Typewriter text={line} /></div>
+            <div className="row small muted" style={{ marginTop: 8 }}>
+              <span>{MODES.find(x => x.id === j.mode)!.name} · Stufe {j.level}</span>
+              <span>{live.lastRun ? 'zuletzt geprüft ' + ago(live.lastRun / 1000) : ''}</span>
+            </div>
           </div>
         </div>
-      </div>
-      <div className="row" style={{ marginTop: 12 }}>
-        <button className="btn dark" onClick={openChat}>Mit Juno chatten</button>
-        <button className="btn" onClick={() => { toast('Juno prüft jetzt alle gewählten Märkte …'); scan(true); }} disabled={live.busy || !j.on}>Jetzt prüfen</button>
-        <button className="btn" onClick={() => upd(x => { x.on = !x.on; })}>{j.on ? 'Pausieren' : 'Wieder starten'}</button>
+        <div className="row" style={{ marginTop: 18 }}>
+          <button className="btn dark" onClick={openChat}>Mit Juno chatten</button>
+          <button className="btn white" onClick={() => { toast('Juno prüft jetzt alle gewählten Märkte …'); scan(true); }} disabled={live.busy || !j.on}>Jetzt prüfen</button>
+          <button className="btn white" onClick={() => upd(x => { x.on = !x.on; })}>{j.on ? 'Pausieren' : 'Aufwecken'}</button>
+        </div>
       </div>
       {live.err && <p className="small down" style={{ marginTop: 8 }}>Fehler beim letzten Durchlauf: {live.err}</p>}
 

@@ -6,7 +6,7 @@ import { useStore, set, get, Side, TpLevel } from '../lib/store';
 import { placeOrder, equity, FEE, liqPrice, closePosition, cancelOrder, upnl } from '../lib/paper';
 import { analyze, Signal, sizeFor } from '../lib/juno';
 import { IND } from '../lib/indicators';
-import { usePrice, go, toast, usd, sgnUsd, cls, Disclaimer } from '../ui';
+import { usePrice, go, toast, usd, sgnUsd, cls, Disclaimer, Ava } from '../ui';
 import Robot from '../components/Robot';
 
 export default function Trade({ id }: { id: string }) {
@@ -45,12 +45,12 @@ export default function Trade({ id }: { id: string }) {
   const lines: Line[] = [];
   for (const p of mine) {
     lines.push({ price: p.entry, color: '#555', label: `${p.side > 0 ? 'Long' : 'Short'} ${p.by === 'juno' ? '(Juno)' : ''}` });
-    if (p.sl) lines.push({ price: p.sl, color: '#c8382c', label: 'Stop', dash: true });
-    p.tps.filter(t => !t.done).forEach((t, k) => lines.push({ price: t.px, color: '#12805c', label: `TP${k + 1} ${t.pct}%`, dash: true }));
+    if (p.sl) lines.push({ price: p.sl, color: '#e2382f', label: 'Stop', dash: true });
+    p.tps.filter(t => !t.done).forEach((t, k) => lines.push({ price: t.px, color: '#08965c', label: `TP${k + 1} ${t.pct}%`, dash: true }));
     lines.push({ price: liqPrice(p), color: '#b26b00', label: 'Liquidation', dash: true });
   }
   for (const o of myOrders) lines.push({ price: o.px, color: '#2c5fd6', label: `${o.type === 'limit' ? 'Limit' : 'Stop'} ${o.side > 0 ? 'Kauf' : 'Verkauf'}`, dash: true });
-  if (sig?.pass && !mine.length) { lines.push({ price: sig.sl, color: '#c8382c', label: 'Juno: Stop', dash: true }); lines.push({ price: sig.tp1, color: '#12805c', label: 'Juno: Ziel 1', dash: true }); }
+  if (sig?.pass && !mine.length) { lines.push({ price: sig.sl, color: '#e2382f', label: 'Juno: Stop', dash: true }); lines.push({ price: sig.tp1, color: '#08965c', label: 'Juno: Ziel 1', dash: true }); }
   const markers: Marker[] = useMemo(() => history.filter(h => h.mkt === m.id).slice(0, 60).flatMap(h => [
     { t: h.t0, price: h.entry, side: h.side, kind: 'in' as const }, { t: h.t1, price: h.exit, side: h.side, kind: 'out' as const, win: h.pnl > 0 }]), [history, m.id]);
   const ask = async () => {
@@ -66,13 +66,15 @@ export default function Trade({ id }: { id: string }) {
     <div>
       <div className="row between" style={{ alignItems: 'flex-end' }}>
         <div>
-          <div className="row" style={{ gap: 8 }}><h1 style={{ margin: 0 }}>{m.name}</h1><span className="chip">{m.id}</span><span className="chip">{CLS_NAME[m.cls]}</span>{!m.trained && <span className="chip" title="Juno hat diesen Markt nicht im Training gesehen">nicht trainiert</span>}</div>
-          <div className="row" style={{ gap: 10, marginTop: 4 }}>
-            <span className="num" style={{ fontSize: 24, fontWeight: 650 }}>{px ? fmtPx(px) : cs.length ? fmtPx(cs[cs.length - 1].c) : '–'}</span>
-            {chg !== null && <span className={'num ' + (chg >= 0 ? 'up' : 'down')}>{chg >= 0 ? '+' : ''}{chg.toFixed(2).replace('.', ',')} % (24 Std.)</span>}
+          <div className="row" style={{ gap: 12, flexWrap: 'nowrap' }}><Ava id={m.id} cls={m.cls} size={48} />
+            <div><h1 style={{ margin: 0, fontSize: 24 }}>{m.name}</h1>
+              <div className="row small muted" style={{ gap: 6 }}>{m.id} · {CLS_NAME[m.cls]}{!m.trained && <span className="chip" title="Juno hat diesen Markt nicht im Training gesehen">nicht trainiert</span>}</div></div></div>
+          <div className="hero" style={{ margin: '14px 0 0' }}>
+            <div className="big" style={{ fontSize: 38 }}>{px ? fmtPx(px) : cs.length ? fmtPx(cs[cs.length - 1].c) : '–'}</div>
+            {chg !== null && <div className={'chg ' + (chg >= 0 ? 'up' : 'down')}>{chg >= 0 ? '▲' : '▼'} {Math.abs(chg).toFixed(2).replace('.', ',')} % <span className="muted" style={{ fontWeight: 500 }}>heute (24 Std.)</span></div>}
           </div>
         </div>
-        <button className="btn" onClick={ask} disabled={asking}><Robot mood={asking ? 'think' : sig?.pass ? 'alert' : 'idle'} size={24} />{asking ? 'Juno analysiert …' : 'Juno fragen'}</button>
+        <button className="btn dark" style={{ paddingLeft: 8 }} onClick={ask} disabled={asking}><span style={{ background: '#fff', borderRadius: 999, display: 'inline-flex', padding: 1 }}><Robot mood={asking ? 'think' : sig?.pass ? 'alert' : 'idle'} size={30} float={false} /></span>{asking ? 'Juno analysiert …' : 'Juno fragen'}</button>
       </div>
       <div className="trade-grid" style={{ marginTop: 14 }}>
         <div style={{ minWidth: 0 }}>
@@ -109,9 +111,9 @@ function merge(old: Candle[], nu: Candle[]) {
 function SignalCard({ s, onUse, onClose }: { s: Signal; onUse: (s: Signal) => void; onClose: () => void }) {
   const m = BY_ID[s.mkt];
   return (
-    <div className="box" style={{ marginTop: 12, borderColor: s.pass ? '#ffd2c2' : undefined }}>
+    <div className="box soft" style={{ marginTop: 14, background: s.pass ? 'var(--juno-bg)' : undefined }}>
       <div className="row between">
-        <div className="row"><Robot mood={s.pass ? 'alert' : s.q > 0 ? 'idle' : 'sad'} size={34} />
+        <div className="row"><Robot mood={s.pass ? 'alert' : s.q > 0 ? 'idle' : 'sad'} size={52} />
           <div><b>Junos Einschätzung · {s.tf}</b><div className="small muted">KI-Stand {s.snap.slice(6, 8)}.{s.snap.slice(4, 6)}.{s.snap.slice(0, 4)} · nur abgeschlossene Kerzen</div></div></div>
         <button className="btn ghost sm" onClick={onClose}>Schließen</button>
       </div>

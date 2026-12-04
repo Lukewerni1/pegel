@@ -7,7 +7,7 @@ export interface Line { price: number; color: string; label: string; dash?: bool
 export interface Marker { t: number; price: number; side: 1 | -1; kind: 'in' | 'out'; label?: string; win?: boolean; }
 interface Props { candles: Candle[]; tfSec: number; ind?: string[]; lines?: Line[]; markers?: Marker[]; height?: number; onNeedMore?: () => void; equity?: boolean; decimals?: number; }
 
-const C = { up: '#12805c', down: '#c8382c', grid: '#f0f0ee', axis: '#8a8a86', text: '#1a1a1a', cross: '#9a9a96', e20: '#e07b00', e50: '#2c5fd6', e200: '#7a3fbf', bb: '#9aa3ad' };
+const C = { up: '#08965c', down: '#e2382f', grid: '#f3f3f1', axis: '#8a8a86', text: '#1a1a1a', cross: '#9a9a96', e20: '#e07b00', e50: '#2c5fd6', e200: '#7a3fbf', bb: '#9aa3ad' };
 const FONT = '11px -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
 export function fmtPx(p: number, dec?: number) {

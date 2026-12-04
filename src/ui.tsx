@@ -69,3 +69,31 @@ export function Icon({ n }: { n: string }) {
 export function Disclaimer() {
   return <p className="small muted" style={{ marginTop: 28 }}>Pegel ist eine Lern- und Simulationsumgebung mit Spielgeld. Juno trifft Wahrscheinlichkeitsaussagen auf Basis vergangener Kurse – keine Anlageberatung, keine Gewinngarantie. Vergangene Ergebnisse sind kein verlässlicher Hinweis auf künftige.</p>;
 }
+
+// Rundes Markt-Logo (eigene Farbe je Markt, Kürzel statt fremder Markenlogos)
+const AVA_COL: Record<string, string[]> = {
+  crypto: ['#f2a900', '#6c5ce7', '#1f8ef1', '#00a37a', '#e8590c', '#3b3b3b', '#c2255c', '#0c8599'],
+  stock: ['#1c1c1c', '#2f5bd3', '#0b7a5a', '#7a4bd8', '#b3261e', '#3d5a80', '#5f6b00', '#9c4a00'],
+  cmd: ['#b8860b', '#8a8f98', '#6b4f2a', '#2e6f40'],
+  fx: ['#24527a', '#3f6d4e', '#6d3f5b', '#4b4b8f'],
+};
+const AVA_FIX: Record<string, string> = { BTC: '#f7931a', ETH: '#627eea', SOL: '#7b3fe4', XRP: '#23292f', BNB: '#e0a800', DOGE: '#c2a633', ADA: '#0033ad', XAU: '#c9a227', XAG: '#8a9099' };
+export function Ava({ id, cls = 'crypto', size = 40 }: { id: string; cls?: string; size?: number }) {
+  let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const pal = AVA_COL[cls] || AVA_COL.stock, bg = AVA_FIX[id] || pal[h % pal.length];
+  const txt = cls === 'fx' ? id.slice(0, 3) : id.replace(/USDT?$/, '').slice(0, id.length > 4 ? 3 : 4);
+  return <span className="ava" style={{ width: size, height: size, background: bg, fontSize: size * (txt.length > 3 ? .27 : txt.length > 2 ? .31 : .38) }}>{txt}</span>;
+}
+/** Schlichte Linie (Depotverlauf) */
+export function Spark({ pts, h = 90 }: { pts: number[]; h?: number }) {
+  if (pts.length < 3) return null;
+  const w = 600, lo = Math.min(...pts), hi = Math.max(...pts), r = hi - lo;
+  if (r < Math.abs(hi) * 1e-6) return null;
+  const xy = pts.map((p, i) => [i / (pts.length - 1) * w, h - 6 - (p - lo) / r * (h - 12)]);
+  const d = xy.map(([x, y], i) => (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1)).join(' ');
+  const col = pts[pts.length - 1] >= pts[0] ? 'var(--up)' : 'var(--down)';
+  return <svg className="spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" style={{ height: h }}>
+    <path d={d + ` L${w} ${h} L0 ${h} Z`} fill={col} opacity=".07" />
+    <path d={d} fill="none" stroke={col} strokeWidth="2.2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+  </svg>;
+}

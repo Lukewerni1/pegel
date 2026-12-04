@@ -3,7 +3,7 @@ import { useStore, set, fresh, Position } from '../lib/store';
 import { equity, upnl, closePosition, cancelOrder, modifyPosition, liqPrice } from '../lib/paper';
 import { fmtPx } from '../components/Chart';
 import Chart from '../components/Chart';
-import { usePrices, usd, sgnUsd, pc, cls, dt, toast, Disclaimer } from '../ui';
+import { usePrices, usd, sgnUsd, pc, cls, dt, toast, Disclaimer, Ava } from '../ui';
 import { BY_ID } from '../lib/markets';
 
 export default function Depot() {
@@ -17,16 +17,17 @@ export default function Depot() {
   const curve = s.equity.map(([t, e]) => ({ t, o: e, h: e, l: e, c: e, v: 0, tb: NaN }));
   return (
     <div>
-      <h1>Depot</h1>
-      <p className="small muted">Paper Trading · Startkapital {usd(s.start)}</p>
-      <div className="kpis" style={{ marginTop: 10 }}>
-        <div className="kpi"><span>Kontowert</span><b>{usd(eq)}</b></div>
-        <div className="kpi"><span>Seit Start</span><b className={cls(eq - s.start)}>{pc(eq / s.start - 1)}</b></div>
+      <div className="hero">
+        <div className="lbl">Depot · Paper Trading</div>
+        <div className="big">{usd(eq)}</div>
+        <div className={'chg ' + cls(eq - s.start)}>{eq >= s.start ? '▲' : '▼'} {sgnUsd(eq - s.start)} ({pc(eq / s.start - 1)}) <span className="muted" style={{ fontWeight: 500 }}>seit Start mit {usd(s.start, 0)}</span></div>
+      </div>
+      <div className="kpis" style={{ marginTop: 18 }}>
         <div className="kpi"><span>Frei verfügbar</span><b>{usd(s.cash)}</b></div>
         <div className="kpi"><span>Als Marge gebunden</span><b>{usd(used)}</b></div>
         <div className="kpi"><span>Offene Gewinne/Verluste</span><b className={cls(open)}>{sgnUsd(open)}</b></div>
       </div>
-      {curve.length > 2 && <div className="sec"><h2>Kontoverlauf</h2><Chart candles={curve} tfSec={3600} equity height={200} decimals={2} /></div>}
+      {curve.length > 2 && <div className="sec"><Chart candles={curve} tfSec={3600} equity height={200} decimals={2} /></div>}
       <div className="sec grid2">
         {(['juno', 'du'] as const).map(by => { const x = st(by); return <div key={by} className="box soft"><h3>{by === 'juno' ? 'Junos Trades' : 'Deine Trades'}</h3>
           <div className="row small" style={{ gap: 18 }}><span>{x.n} Abschlüsse</span><span>Treffer {(x.win * 100).toFixed(0)} %</span><span className={cls(x.pnl)}>{sgnUsd(x.pnl)}</span><span>Profit-Faktor {x.pf ? x.pf.toFixed(2).replace('.', ',') : '–'}</span></div></div>; })}
@@ -40,7 +41,7 @@ export default function Depot() {
         {tab === 'pos' && (s.positions.length ? <div className="scroll"><table className="t">
           <thead><tr><th>Markt</th><th>Richtung</th><th className="r">Einstieg</th><th className="r">Aktuell</th><th className="r">Stop</th><th className="r">Ziele</th><th className="r">G/V</th><th /></tr></thead>
           <tbody>{s.positions.map(p => { const px = prices[p.mkt] ?? p.entry, u = upnl(p, px); return (
-            <tr key={p.id}><td><a href={'#/handel/' + p.mkt}><b>{p.mkt}</b></a><div className="small muted">{p.by === 'juno' ? 'Juno' : 'Du'} · {dt(p.t)}</div></td>
+            <tr key={p.id}><td><a href={'#/handel/' + p.mkt} className="row" style={{ gap: 10, flexWrap: 'nowrap' }}><Ava id={p.mkt} cls={BY_ID[p.mkt]?.cls} size={34} /><span><b>{p.mkt}</b><div className="small muted">{p.by === 'juno' ? 'Juno' : 'Du'} · {dt(p.t)}</div></span></a></td>
               <td><span className={p.side > 0 ? 'up' : 'down'}>{p.side > 0 ? 'Long' : 'Short'}</span> {p.lev}x<div className="small muted">{+p.qty.toPrecision(5)} · Liq. {fmtPx(liqPrice(p))}</div></td>
               <td className="r">{fmtPx(p.entry)}</td><td className="r">{fmtPx(px)}</td>
               <td className="r">{p.sl ? fmtPx(p.sl) : <span className="down small">kein Stop</span>}<div className="small muted">{p.trail?.on ? 'Trailing aktiv' : p.trail ? 'Trailing ab Ziel' : ''}{p.be?.done ? ' · Einstand' : ''}</div></td>
