@@ -16,7 +16,7 @@ export async function initCloud() {
       sb = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { auth: { persistSession: true, autoRefreshToken: true } });
       auth.configured = true;
       const { data } = await sb.auth.getSession(); auth.user = data.session?.user ?? null;
-      sb.auth.onAuthStateChange((_e, s) => { const was = auth.user?.id; auth.user = s?.user ?? null; ping(); if (auth.user && auth.user.id !== was) pull(); });
+      sb.auth.onAuthStateChange((_e, s) => { const was = auth.user?.id; auth.user = s?.user ?? null; ping(); if (auth.user && auth.user.id !== was) setTimeout(pull, 0); });   // nicht direkt im Callback (Supabase-Sperre)
       if (auth.user) await pull();
     }
   } catch (e: any) { auth.err = e?.message || String(e); }
@@ -59,7 +59,10 @@ async function remote(full: boolean) {
   return sb!.from('pegel_state').select(full ? 'data, updated_at, plan' : 'updated_at, plan').eq('user_id', auth.user!.id).maybeSingle();
 }
 /** Stand aus der Cloud holen und sicher zusammenführen */
-function pull() { return busy ??= doPull().finally(() => { busy = null; }); }
+export function pull() {
+  // Höchstens 20 s warten, damit ein hängender Abgleich nicht alle weiteren blockiert
+  return busy ??= Promise.race([doPull(), new Promise<void>(r => setTimeout(r, 20000))]).catch(e => { auth.err = e?.message || String(e); }).finally(() => { busy = null; });
+}
 async function doPull() {
   if (!sb || !auth.user) return;
   auth.syncing = true; ping();
