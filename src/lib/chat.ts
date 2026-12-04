@@ -139,8 +139,12 @@ async function answer(q: string): Promise<{ text: string; card?: any }> {
   return { text: `Das habe ich nicht ganz verstanden. Ich bin (noch) kein Sprachmodell, sondern verstehe vor allem Fragen zu Märkten, deinem Depot und Trading-Begriffen.\n\n${HELP}` };
 }
 export async function ask(q: string) {
+  q = String(q).slice(0, 500);
   set(s => { s.chat.push({ id: uid(), from: 'du', text: q, t: Date.now() / 1000 }); s.chat = s.chat.slice(-200); });
   let a: { text: string; card?: any };
+  const t0 = Date.now();
   try { a = await answer(q); } catch (e: any) { a = { text: 'Da ist etwas schiefgelaufen: ' + (e?.message || e) }; }
+  // kurze, natürliche „Tipp“-Pause, länger bei längeren Antworten
+  const wait = Math.min(1600, 450 + a.text.length * 3) - (Date.now() - t0); if (wait > 0) await new Promise(r => setTimeout(r, wait));
   set(s => { s.chat.push({ id: uid(), from: 'juno', text: a.text, card: a.card, t: Date.now() / 1000 }); s.chat = s.chat.slice(-200); });
 }

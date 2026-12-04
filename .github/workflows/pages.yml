@@ -27,6 +27,15 @@ jobs:
       - run: npm ci
       - name: Nachrichten sammeln
         run: node scripts/news.mjs public/news
+      - name: Nachrichten-Kennzahlen (GDELT) – Zwischenspeicher holen
+        uses: actions/cache@v4
+        with:
+          path: .gdlive
+          key: gdlive-${{ github.run_id }}
+          restore-keys: gdlive-
+      - name: Nachrichten-Kennzahlen (GDELT) aktualisieren
+        run: node scripts/gdlive.mjs .gdlive public/news/gd
+        continue-on-error: true
       - name: Forex-Historie auffrischen (einmal täglich)
         run: |
           if [ "$(date -u +%H)" = "03" ] || [ ! -f public/hist/fx_EURUSD_1h.json ]; then node scripts/fxhist.mjs public/hist; fi

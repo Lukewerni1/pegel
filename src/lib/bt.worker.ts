@@ -4,6 +4,8 @@ import { features, predict, prepare, simTrade, atr, WARM, HOLD, COST, MGMT } fro
 import { BY_ID, TF_SEC } from './markets';
 import { candles, cfg as dataCfg } from './data';
 import * as news from './news';
+import * as gdn from './gdnews';
+import { F } from '../ai/core.js';
 
 export interface BtReq { markets: string[]; tfs: string[]; from: number; to: number; capital: number; level: string; risk: number; maxPos: number; useNews: boolean; base: string; }
 export interface BtTrade { mkt: string; tf: string; side: 1 | -1; t0: number; t1: number; entry: number; exit: number; R: number; pnl: number; why: string; snap: string; q: number; }
@@ -16,7 +18,7 @@ self.onmessage = async (e: MessageEvent<BtReq>) => {
 };
 
 async function run(q: BtReq) {
-  dataCfg.base = q.base; news.cfg.base = q.base;
+  dataCfg.base = q.base; news.cfg.base = q.base; gdn.cfg.base = q.base;
   const ix = await fetch(`${q.base}models/index.json`).then(r => r.json());
   const snaps: any[] = ix.snaps;
   const loadSnap = (id: string) => snapCache[id] ??= fetch(`${q.base}models/snap_${id}.json`).then(r => r.json()).then(s => { prepare(s.long); prepare(s.short); return s; });
@@ -47,6 +49,7 @@ async function run(q: BtReq) {
     const n = cs.length, o = new Float64Array(n), h = new Float64Array(n), l = new Float64Array(n), c = new Float64Array(n), v = new Float64Array(n), tb = new Float64Array(n), t = new Float64Array(n);
     cs.forEach((k, i) => { o[i] = k.o; h[i] = k.h; l[i] = k.l; c[i] = k.c; v[i] = m.cls === 'fx' ? 0 : k.v; tb[i] = m.cls === 'crypto' ? k.tb : NaN; t[i] = k.t; });
     const X = features(o, h, l, c, v, tb, t, sec, m.cls), A = atr(h, l, c);
+    let grid: any;
     let first = -1, lastI = -1;
     for (let i = WARM; i < n; i++) {
       const tc = t[i] + sec;                        // Entscheidung zum Kerzenschluss
@@ -54,7 +57,10 @@ async function run(q: BtReq) {
       if (first < 0) first = i; lastI = i;
       const si = snapFor(tc); if (!si) { noSnap++; continue; }
       const s = await loadSnap(si.id);
-      const pl = predict(s.long, X, i), ps = predict(s.short, X, i), qq = Math.max(pl, ps), side: 1 | -1 = pl >= ps ? 1 : -1;
+      const W = s.F || F;
+      if (W > F && grid === undefined) grid = await gdn.gridFor(q.from, Math.min(q.to, Date.now() / 1000)).catch(() => null);
+      const R = W > F ? gdn.rowFor(X, i, W, grid, mk, m.cls, tc) : X.subarray(i * F, i * F + F) as any;
+      const pl = predict(s.long, R, 0, W), ps = predict(s.short, R, 0, W), qq = Math.max(pl, ps), side: 1 | -1 = pl >= ps ? 1 : -1;
       const thr = s.th[q.level]?.[`${m.cls}|${tf}`] ?? s.th[q.level]?.['*'] ?? 9;
       if (qq < thr) continue;
       if (q.useNews && tc >= newsFrom) {

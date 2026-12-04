@@ -5,11 +5,13 @@ import { recent, Candle, price } from './data';
 import { get, set, uid, addLog, Rec, State } from './store';
 import { placeOrder, equity } from './paper';
 import * as news from './news';
+import * as gdn from './gdnews';
+import { describeNews, NO_NEWS, NF, newsVec, topicOf, groupOf } from '../ai/news.js';
 
 const BASE = (import.meta as any).env?.BASE_URL || './';
 export interface SnapInfo { id: string; cutoff: number; trainEnd: number; rows: number; final: boolean; test: any; size: number; }
 export interface Index { at: number; dataEnd: number; snaps: SnapInfo[]; levels: Record<string, number>; }
-export interface Snap { id: string; cutoff: number; trainEnd: number; long: any; short: any; th: Record<string, Record<string, number>>; imp: number[]; final: boolean; }
+export interface Snap { F?: number; id: string; cutoff: number; trainEnd: number; long: any; short: any; th: Record<string, Record<string, number>>; imp: number[]; final: boolean; }
 let idxP: Promise<Index> | null = null;
 const snapP: Record<string, Promise<Snap>> = {};
 export function index(): Promise<Index> { return idxP ??= fetch(`${BASE}models/index.json`).then(r => r.json()); }
@@ -27,7 +29,7 @@ export async function snapAt(t: number): Promise<SnapInfo | null> {
 
 export interface Signal {
   mkt: string; tf: string; t: number; side: 1 | -1; q: number; pl: number; ps: number; price: number; atr: number;
-  sl: number; tp1: number; trail: number; hold: number; pass: boolean; thr: number; reasons: string[]; snap: string; news?: { score: number; n: number; block?: string; note?: string };
+  sl: number; tp1: number; trail: number; hold: number; pass: boolean; thr: number; reasons: string[]; snap: string; buzz?: { n24: number; att: number; ton: number }; news?: { score: number; n: number; block?: string; note?: string };
 }
 export const LEVEL_TXT: Record<string, string> = { vorsichtig: 'Vorsichtig (wenige, starke Signale)', normal: 'Normal', aktiv: 'Aktiv (mehr Trades, schwächere Signale)' };
 
@@ -91,12 +93,16 @@ export async function analyze(id: string, tf: string, level = get().juno.level, 
   if (cs.length < WARM + 20) return null;
   const s = await current(), A = arrays(cs, m);
   const X = features(A.o, A.h, A.l, A.c, A.v, A.tb, A.t, sec, m.cls), i = cs.length - 1;
-  const pl = predict(s.long, X, i), ps = predict(s.short, X, i), side: 1 | -1 = pl >= ps ? 1 : -1, q = Math.max(pl, ps);
+  // Nachrichten-Merkmale (falls dieser KI-Stand mit Nachrichten trainiert wurde): nur Stunden, die bis Kerzenschluss veröffentlicht waren
+  const W = s.F || F, cutoff = cs[i].t + sec;
+  const g = W > F ? await gdn.gridFor(cutoff - 3600, cutoff).catch(() => null) : null;
+  const R = gdn.rowFor(X, i, W, g, id, m.cls, cutoff);
+  const pl = predict(s.long, R, 0, W), ps = predict(s.short, R, 0, W), side: 1 | -1 = pl >= ps ? 1 : -1, q = Math.max(pl, ps);
   // ATR wie im Kern
   const a = atr(A.h, A.l, A.c)[i];
   const px = (await price(id).catch(() => cs[i].c)) || cs[i].c, d = MGMT.sl * a;
   const thr = thrOf(s, level, m.cls, tf);
-  const ex = explain(side > 0 ? s.long : s.short, X, i);
+  const ex = explain(side > 0 ? s.long : s.short, R, 0, W);
   const order = [...ex.keys()].sort((x, y) => Math.abs(ex[y]) - Math.abs(ex[x]));
   const reasons = order.filter(f => ex[f] > 0 && f < 42).slice(0, 4).map(f => describe(f, X[i * F + f]));
   const contra = order.filter(f => ex[f] < 0 && f < 42).slice(0, 2).map(f => 'Dagegen spricht: ' + describe(f, X[i * F + f]));
@@ -109,6 +115,17 @@ export async function analyze(id: string, tf: string, level = get().juno.level, 
     else if (shock && m.cls !== 'crypto') sig.news.block = `Gerade kamen wichtige Wirtschaftsdaten („${shock.title.slice(0, 70)}…“) – Juno wartet ab.`;
     else if (md.n >= 2 && side * md.score >= 0.3) sig.news.note = `Die Nachrichtenlage (${md.n} Meldungen) stützt die Richtung.`;
     else if (md.n) sig.news.note = `${md.n} Meldung${md.n > 1 ? 'en' : ''} in den letzten 12 Std., Stimmung ${md.score > 0.1 ? 'eher positiv' : md.score < -0.1 ? 'eher negativ' : 'neutral'}.`;
+  }
+  // Nachrichten-Aufmerksamkeit (GDELT) – nur zur Information, fließt nicht in die Prognose ein
+  if (useNews) {
+    const gg = g || await gdn.gridFor(cutoff - 3600, cutoff).catch(() => null);
+    const v = newsVec(gg, topicOf(id), groupOf(m.cls), cutoff, new Float64Array(NF), 0);
+    if (v[0] !== NO_NEWS) {
+      const n24 = Math.round(Math.expm1(v[1])), att = v[2], ton = v[5];
+      sig.buzz = { n24, att, ton };
+      const t = att > 0.7 ? `Über ${m.name} wird gerade deutlich mehr berichtet als sonst (${n24} Artikel in 24 Std.)` : att < -0.7 ? `Um ${m.name} ist es in den Nachrichten gerade ruhiger als sonst` : '';
+      if (t) { sig.news ??= { score: 0, n: 0 }; sig.news.note = (sig.news.note ? sig.news.note + ' ' : '') + t + (Math.abs(ton) > 1 && n24 >= 3 ? `, der Ton ist ${ton > 0 ? 'freundlicher' : 'düsterer'} als üblich.` : '.') + ' Mehr Aufmerksamkeit heißt oft größere Schwankungen.'; }
+    }
   }
   return sig;
 }

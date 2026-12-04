@@ -124,14 +124,14 @@ export function simTrade(o, h, l, c, i, side, a, hold, cost, m = MGMT, full = tr
 }
 
 /** Entscheidungsbaum-Ensemble (aus LightGBM exportiert) auswerten -> erwartetes R */
-export function predict(model, X, row) {
-  const b = row * F; let z = model.init || 0;
+export function predict(model, X, row, w = F) {
+  const b = row * w; let z = model.init || 0;
   for (const t of model.trees) { let nd = 0; while (nd >= 0) nd = X[b + t.f[nd]] <= t.th[nd] ? t.l[nd] : t.r[nd]; z += t.v[~nd]; }
   return z;
 }
 /** Beitrag jedes Merkmals zur Vorhersage (für „Warum?“-Erklärungen) */
-export function explain(model, X, row) {
-  const b = row * F, out = new Float64Array(F);
+export function explain(model, X, row, w = F) {
+  const b = row * w, out = new Float64Array(w);
   for (const t of model.trees) { let nd = 0; while (nd >= 0) { const f = t.f[nd], nx = X[b + f] <= t.th[nd] ? t.l[nd] : t.r[nd]; out[f] += (nx < 0 ? t.v[~nx] : t.nv[nx]) - t.nv[nd]; nd = nx; } }
   return out;
 }

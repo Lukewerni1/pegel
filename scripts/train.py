@@ -39,6 +39,18 @@ else:
     M = np.concatenate(Ms); del Ms
     meta['sig'] = sig; np.save(os.path.join(CACHE, 'X.npy'), X); np.save(os.path.join(CACHE, 'M.npy'), M); json.dump(meta, open(mp, 'w'))
 F = meta['F']; series = meta['series']
+# Nachrichten-Merkmale anhängen (NEWS=1): vorher node scripts/newsx.mjs <cache> <gdelt-ordner>
+if os.environ.get('NEWS') == '1':
+    nj = json.load(open(os.path.join(CACHE, 'NX.json')))
+    assert nj['n'] == len(X) and nj['sig'] == meta['sig'], 'NX.f32 passt nicht zum Datensatz – newsx.mjs neu laufen lassen'
+    NX = np.fromfile(os.path.join(CACHE, 'NX.f32'), np.float32).reshape(len(X), -1)
+    if os.environ.get('NEWSCOLS'):  # nur ausgewählte Nachrichten-Merkmale (Rest neutral = 0)
+        keep = [int(k) for k in os.environ['NEWSCOLS'].split(',')]
+        for k in range(NX.shape[1]):
+            if k not in keep: NX[:, k] = np.where(NX[:, k] == -9, -9, 0)
+    X = np.hstack([X, NX]); del NX
+    meta = dict(meta, F=X.shape[1], names=meta['names'] + nj['names']); F = meta['F']
+    log(f'mit {len(nj["names"])} Nachrichten-Merkmalen ({nj["hours"]} Nachrichten-Stunden)')
 SID, TFI, TT, CLS, RL, RS, DL, DS, CC = (M[:, k] for k in range(9))
 TFSEC = np.array([900, 3600, 14400, 86400])[TFI.astype(int)]
 HOLDS = np.array([meta['HOLD'][str(s)] for s in (900, 3600, 14400, 86400)])[TFI.astype(int)] * TFSEC

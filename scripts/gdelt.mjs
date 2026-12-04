@@ -7,14 +7,15 @@ import path from 'path';
 import zlib from 'zlib';
 import { TRX_ALL, sentiment } from './newslex.mjs';
 
-const OUT = process.argv[2] || 'gdelt';
+const MAIN = (process.argv[1] || '').replace(/\\/g, '/').endsWith('scripts/gdelt.mjs');
+const OUT = process.argv[2] || "gdelt";
 const FROM = Date.parse((process.argv[3] || '2017-01-01') + 'T00:00:00Z') / 1000;
 const TO = process.argv[4] ? Date.parse(process.argv[4] + 'T00:00:00Z') / 1000 : Math.floor(Date.now() / 1000 / 900) * 900 - 1800;
 const STEP = (+process.argv[5] || 60) * 60;
-fs.mkdirSync(OUT, { recursive: true });
+if (MAIN) fs.mkdirSync(OUT, { recursive: true });
 const TOP = Object.entries(TRX_ALL);
 
-const stamp = t => new Date(t * 1000).toISOString().replace(/[-:T]/g, '').slice(0, 14);
+export const stamp = t => new Date(t * 1000).toISOString().replace(/[-:T]/g, '').slice(0, 14);
 function unzip(buf) {
   // Ende des zentralen Verzeichnisses suchen -> Größe des ersten Eintrags
   let e = buf.length - 22; while (e > 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;
@@ -36,7 +37,7 @@ export function features(csv) {
   for (const k in top) top[k] = [top[k][0], +top[k][1].toFixed(2), +top[k][2].toFixed(2)];
   return { total, tone: +toneAll.toFixed(1), top };
 }
-async function get(t) {
+export async function get(t) {
   for (let a = 0; a < 3; a++) {
     try {
       const r = await fetch(`https://data.gdeltproject.org/gdeltv2/${stamp(t)}.export.CSV.zip`, { signal: AbortSignal.timeout(40000) });
@@ -46,7 +47,7 @@ async function get(t) {
     } catch (e) { if (a === 2) { console.error('fehlgeschlagen', stamp(t), e.message); return undefined; } await new Promise(r => setTimeout(r, 2000 * (a + 1))); }
   }
 }
-if (import.meta.url === `file:///${process.argv[1].replace(/\\/g, '/')}` || process.argv[1].endsWith('gdelt.mjs')) {
+if (MAIN) {
   const done = new Set();
   for (const f of fs.readdirSync(OUT)) if (f.endsWith('.jsonl')) for (const l of fs.readFileSync(path.join(OUT, f), 'utf8').split('\n')) if (l) done.add(JSON.parse(l)[0]);
   const todo = []; for (let t = Math.ceil(FROM / STEP) * STEP; t <= TO; t += STEP) if (!done.has(t)) todo.push(t);
